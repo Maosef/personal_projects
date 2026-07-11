@@ -1,0 +1,45 @@
+# Bolt task: spin up a vLLM server and run the multi-org benchmark harness.
+#
+# Submit from vllm_bench/ (so all bench files are included):
+#   cd vllm_bench && bolt task submit --tar . --config bolt/config.yaml
+#
+# Each parameter below can be overridden per-run.  The sweep.py script submits
+# many tasks at once, each with a different parameter combination.
+
+name: 'vllm-bench'
+
+# Install vLLM before the main command runs.
+# If your org has a pre-built Docker image with vLLM, set docker_image instead
+# (e.g. docker_image: 'docker.apple.com/<team>/vllm:0.6') to skip this step.
+setup_command: 'pip install -q --no-cache-dir vllm aiohttp pyyaml apple-bolt || pip install -q --no-cache-dir vllm aiohttp pyyaml'
+
+# run.py is the entrypoint; it starts the server and drives bench.py
+command: 'python /mnt/task_runtime/bolt/run.py'
+
+resources:
+  task_type: '1gpu'               # single H100 / A100 — change to 2gpu/4gpu for TP
+  timeout: '60m'                  # ~15 min vLLM install + ~5 min model load + ~30 min bench
+
+# vLLM server parameters
+parameters:
+  # Model
+  model: 'Qwen/Qwen2.5-7B-Instruct'   # ungated; swap for llama etc. with HF_TOKEN secret
+  served_model_name: 'vllm-bench'       # stable alias used by bench.py
+
+  # Continuous-batching knobs (the axes we care most about)
+  max_num_seqs: 64                      # max concurrent sequences in a batch
+  gpu_memory_utilization: 0.90          # fraction of GPU VRAM used for KV cache
+  max_model_len: 4096                   # max context length
+  enable_chunked_prefill: false         # split prefill to reduce TTFT jitter
+  scheduling_policy: 'fcfs'            # fcfs | priority
+
+  # Benchmark client
+  bench_concurrency: 32   # max in-flight HTTP requests from bench.py
+  bench_seed: 42
+
+# Uncomment to gate HuggingFace model downloads behind a secret:
+# environment_variables:
+#   HF_TOKEN: '{{secret:hf_token}}'
+
+tags:
+  - vllm-bench

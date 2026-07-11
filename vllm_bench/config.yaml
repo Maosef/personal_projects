@@ -1,0 +1,58 @@
+# vLLM benchmarking harness config
+#
+# Phases define a busyness schedule — each phase multiplies every org's base_rps.
+# Example below: 1min warmup → 2min steady → 1min spike → 1min cooldown = 5min total.
+
+server_url: "http://localhost:8000"
+model: "meta-llama/Llama-3.1-8B-Instruct"
+concurrency: 32        # max simultaneous in-flight requests
+timeout: 120.0         # per-request timeout in seconds
+seed: 42
+
+# ── Busyness phases ────────────────────────────────────────────────────────────
+# busyness: multiplier on all orgs' base_rps for this phase
+phases:
+  - duration: 60       # warmup
+    busyness: 0.25
+  - duration: 120      # normal load
+    busyness: 1.0
+  - duration: 60       # traffic spike
+    busyness: 2.5
+  - duration: 60       # cooldown
+    busyness: 0.5
+
+# ── Org / user profiles ────────────────────────────────────────────────────────
+# base_rps      : requests/sec this org sends at busyness=1.0
+# prompt_len_mean: approximate mean prompt tokens (used for prompt padding)
+# prompt_len_std : std dev of prompt token count
+# max_new_tokens : generation budget per request
+orgs:
+  - org_id: "org-alpha"          # high-volume, short prompts
+    base_rps: 4.0
+    prompt_len_mean: 128
+    prompt_len_std: 32
+    max_new_tokens: 64
+
+  - org_id: "org-beta"           # low-volume, long prompts (batch analytics)
+    base_rps: 0.5
+    prompt_len_mean: 1024
+    prompt_len_std: 256
+    max_new_tokens: 512
+
+  - org_id: "org-gamma"          # medium volume, medium prompts
+    base_rps: 2.0
+    prompt_len_mean: 512
+    prompt_len_std: 128
+    max_new_tokens: 256
+
+  - org_id: "org-delta"          # bursty user (base_rps is the burst-time average)
+    base_rps: 1.0
+    prompt_len_mean: 256
+    prompt_len_std: 64
+    max_new_tokens: 128
+
+  - org_id: "org-epsilon"        # low-latency SLA org, very short prompts
+    base_rps: 3.0
+    prompt_len_mean: 80
+    prompt_len_std: 20
+    max_new_tokens: 32
